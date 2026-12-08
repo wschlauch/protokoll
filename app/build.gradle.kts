@@ -43,4 +43,6 @@ dependencies {
 
     // On-device LLM (Gemma .litertlm) for summary + tasks
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
+    implementation("com.alphacephei:vosk-android:0.3.75")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
 }

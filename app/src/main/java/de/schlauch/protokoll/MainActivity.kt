@@ -186,9 +186,9 @@ class MainActivity : AppCompatActivity() {
                     bb.asShortBuffer().put(shorts, 0, n)
                     val bytes = bb.array()
                     if (rec.acceptWaveForm(bytes, n * 2)) {
-                    val text = JSONObject(rec.result).optString("text", "").trim()
-                    if (text.isNotEmpty()) addSegment(diarizer.snapshot(), text)
-                    runOnUiThread { txtPartial.text = "" }
+                        val text = JSONObject(rec.result).optString("text", "").trim()
+                        if (text.isNotEmpty()) addSegment(diarizer.snapshot(), text)
+                        runOnUiThread { txtPartial.text = "" }
                     } else {
                         val partial = JSONObject(rec.partialResult).optString("partial", "")
                         runOnUiThread { if (txtPartial.text.toString() != partial) txtPartial.text = partial }

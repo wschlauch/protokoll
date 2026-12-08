@@ -21,10 +21,6 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import com.alphacephei.vosk.LibVosk
-import com.alphacephei.vosk.LogLevel
-import com.alphacephei.vosk.Model
-import com.alphacephei.vosk.Recognizer
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -36,6 +32,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.vosk.LibVosk
+import org.vosk.LogLevel
+import org.vosk.Model
+import org.vosk.Recognizer
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

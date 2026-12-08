@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Protokoll</string>
+    <string name="record_start">Aufnahme starten</string>
+    <string name="record_stop">Aufnahme beenden</string>
+    <string name="choose_model">Gemma-Modell wählen (.litertlm)</string>
+    <string name="summarize">Zusammenfassung &amp; Aufgaben</string>
+    <string name="save">Als Markdown speichern</string>
+</resources>

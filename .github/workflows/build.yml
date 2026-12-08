@@ -624,120 +624,140 @@ jobs:
                   import kotlin.math.max
                   import kotlin.math.sqrt
 
-                  class Diarizer {
+                  package de.schlauch.protokoll
 
-                      private var noiseFloor = 400.0
-                      private var lastSpeaker = 1
+class Diarizer {
 
-                      private val pitchAcc = ArrayList<Float>()
-                      private val centers = ArrayList<Float>()
-                      private val weights = ArrayList<Int>()
+    private var noiseFloor = 400.0
+    private var lastSpeaker = 1
 
-                      fun reset() {
-                          noiseFloor = 400.0
-                          lastSpeaker = 1
-                          pitchAcc.clear()
-                      }
+    private val pitchBuf = FloatArray(4096)
+    private var pitchCount = 0
 
-                      fun resetAll() {
-                          reset()
-                          centers.clear()
-                          weights.clear()
-                      }
+    private val centers = ArrayList<Double>()
+    private val weights = ArrayList<Int>()
 
-                      fun consume(data: ShortArray, len: Int) {
-                          var i = 0
-                          while (i + FRAME <= len) {
-                              var mean = 0.0
-                              for (j in i until i + FRAME) mean += data[j]
-                              mean /= FRAME
-                              var energy = 0.0
-                              for (j in i until i + FRAME) {
-                                  val v = data[j] - mean
-                                  energy += v * v
-                              }
-                              val rms = sqrt(energy / FRAME)
-                              noiseFloor = if (rms < noiseFloor) 0.9 * noiseFloor + 0.1 * rms else noiseFloor * 1.0005 + 0.05
-                              val threshold = max(noiseFloor * 4.0, 200.0)
-                              if (rms > threshold) {
-                                  val p = pitch(data, i, mean, energy)
-                                  if (p > 0f) pitchAcc.add(p)
-                              }
-                              i += FRAME
-                          }
-                      }
+    fun reset() {
+        noiseFloor = 400.0
+        lastSpeaker = 1
+        pitchCount = 0
+    }
 
-                      private fun pitch(data: ShortArray, off: Int, mean: Double, energy: Double): Float {
-                          if (energy < 1.0) return -1f
-                          var bestNorm = 0.0
-                          var bestLag = 0
-                          var lag = MIN_LAG
-                          while (lag <= MAX_LAG) {
-                              var corr = 0.0
-                              for (j in off until off + FRAME - lag) {
-                                  corr += (data[j] - mean) * (data[j + lag] - mean)
-                              }
-                              val norm = corr / energy
-                              if (norm > bestNorm) {
-                                  bestNorm = norm
-                                  bestLag = lag
-                              }
-                              lag++
-                          }
-                          if (bestNorm < 0.45 || bestLag == 0) return -1f
-                          return SAMPLE_RATE.toFloat() / bestLag
-                      }
+    fun resetAll() {
+        reset()
+        centers.clear()
+        weights.clear()
+    }
 
-                      @Synchronized
-                      fun snapshot(): Int {
-                          val speaker: Int
-                          if (pitchAcc.size < 4) {
-                              speaker = lastSpeaker
-                          } else {
-                              val sorted = pitchAcc.sorted()
-                              val median = sorted[sorted.size / 2]
-                              speaker = assign(median)
-                              lastSpeaker = speaker
-                          }
-                          pitchAcc.clear()
-                          return speaker
-                      }
+    fun consume(data: ShortArray, len: Int) {
+        var i = 0
+        while (i + FRAME <= len) {
+            var mean = 0.0
+            for (j in i until i + FRAME) {
+                mean += data[j].toDouble()
+            }
+            mean /= FRAME.toDouble()
 
-                      private fun assign(pitchValue: Float): Int {
-                          if (centers.isEmpty()) {
-                              centers.add(pitchValue)
-                              weights.add(1)
-                              return 1
-                          }
-                          var best = 0
-                          var bestDist = Float.MAX_VALUE
-                          for (k in centers.indices) {
-                              val d = abs(centers[k] - pitchValue)
-                              if (d < bestDist) {
-                                  bestDist = d
-                                  best = k
-                              }
-                          }
-                          if (bestDist <= PITCH_TOL || centers.size >= MAX_SPEAKERS) {
-                              val w = weights[best]
-                              centers[best] = centers[best] * w / (w + 1) + pitchValue / (w + 1)
-                              weights[best] = w + 1
-                              return best + 1
-                          }
-                          centers.add(pitchValue)
-                          weights.add(1)
-                          return centers.size
-                      }
+            var energy = 0.0
+            for (j in i until i + FRAME) {
+                val v = data[j].toDouble() - mean
+                energy += v * v
+            }
+            val rms = Math.sqrt(energy / FRAME.toDouble())
+            noiseFloor = if (rms < noiseFloor) {
+                0.9 * noiseFloor + 0.1 * rms
+            } else {
+                noiseFloor * 1.0005 + 0.05
+            }
 
-                      companion object {
-                          private const val SAMPLE_RATE = 16000
-                          private const val FRAME = 320
-                          private const val MIN_LAG = 40
-                          private const val MAX_LAG = 266
-                          private const val MAX_SPEAKERS = 3
-                          private const val PITCH_TOL = 30f
-                      }
-                  }
+            val threshold = Math.max(noiseFloor * 4.0, 200.0)
+            if (rms > threshold) {
+                val p = estimatePitch(data, i, mean, energy)
+                if (p > 0.0 && pitchCount < pitchBuf.size) {
+                    pitchBuf[pitchCount] = p.toFloat()
+                    pitchCount++
+                }
+            }
+            i += FRAME
+        }
+    }
+
+    private fun estimatePitch(data: ShortArray, off: Int, mean: Double, energy: Double): Double {
+        if (energy < 1.0) return -1.0
+        var bestNorm = 0.0
+        var bestLag = 0
+        var lag = MIN_LAG
+        while (lag <= MAX_LAG) {
+            var corr = 0.0
+            val limit = off + FRAME - lag
+            for (j in off until limit) {
+                val a = data[j].toDouble() - mean
+                val b = data[j + lag].toDouble() - mean
+                corr += a * b
+            }
+            val norm = corr / energy
+            if (norm > bestNorm) {
+                bestNorm = norm
+                bestLag = lag
+            }
+            lag++
+        }
+        if (bestNorm < 0.45 || bestLag == 0) return -1.0
+        return SAMPLE_RATE.toDouble() / bestLag.toDouble()
+    }
+
+    @Synchronized
+    fun snapshot(): Int {
+        val speaker: Int
+        if (pitchCount < 4) {
+            speaker = lastSpeaker
+        } else {
+            val slice = pitchBuf.copyOf(pitchCount)
+            slice.sort()
+            val median = slice[slice.size / 2].toDouble()
+            speaker = assign(median)
+            lastSpeaker = speaker
+        }
+        pitchCount = 0
+        return speaker
+    }
+
+    private fun assign(pitchValue: Double): Int {
+        if (centers.isEmpty()) {
+            centers.add(pitchValue)
+            weights.add(1)
+            return 1
+        }
+        var best = 0
+        var bestDist = Double.MAX_VALUE
+        for (k in centers.indices) {
+            val d = Math.abs(centers[k] - pitchValue)
+            if (d < bestDist) {
+                bestDist = d
+                best = k
+            }
+        }
+        if (bestDist <= PITCH_TOL || centers.size >= MAX_SPEAKERS) {
+            val w = weights[best].toDouble()
+            val updated = (centers[best] * w + pitchValue) / (w + 1.0)
+            centers[best] = updated
+            weights[best] = weights[best] + 1
+            return best + 1
+        }
+        centers.add(pitchValue)
+        weights.add(1)
+        return centers.size
+    }
+
+    companion object {
+        private const val SAMPLE_RATE = 16000
+        private const val FRAME = 320
+        private const val MIN_LAG = 40
+        private const val MAX_LAG = 266
+        private const val MAX_SPEAKERS = 3
+        private const val PITCH_TOL = 30.0
+    }
+}
               """,
               "app/src/main/java/de/schlauch/protokoll/Summarizer.kt": """\
                   package de.schlauch.protokoll
